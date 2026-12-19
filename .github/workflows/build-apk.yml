@@ -1,3 +1,4 @@
+
 name: Build Zilda 2D APK
 
 on:
@@ -34,13 +35,17 @@ jobs:
         run: |
           cat > /tmp/align-jvm.gradle <<'EOF'
           allprojects {
-              tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
-                  sourceCompatibility = '17'
-                  targetCompatibility = '17'
-              }
-              tasks.configureEach { task ->
-                  if (task.class.name.contains("KotlinCompile")) {
-                      task.kotlinOptions.jvmTarget = "17"
+              afterEvaluate { project ->
+                  def androidExt = project.extensions.findByName("android")
+                  if (androidExt != null) {
+                      androidExt.compileOptions.sourceCompatibility = JavaVersion.VERSION_17
+                      androidExt.compileOptions.targetCompatibility = JavaVersion.VERSION_17
+                  }
+
+                  tasks.configureEach { task ->
+                      if (task.class.name.contains("KotlinCompile")) {
+                          task.kotlinOptions.jvmTarget = "17"
+                      }
                   }
               }
           }
