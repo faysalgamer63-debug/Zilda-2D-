@@ -23,6 +23,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
       - name: Find Android project
         id: project
         shell: bash
@@ -37,18 +42,18 @@ jobs:
             archives=(Zelda-2D-HD-Collection-v*.zip)
 
             if (( ${#archives[@]} == 0 )); then
-              echo "::error::No Android project or source ZIP found."
+              echo "::error::No source ZIP found"
               exit 1
             fi
 
             archive="$(printf '%s\n' "${archives[@]}" | sort -V | tail -n 1)"
-            echo "Using: $archive"
+            echo "Using archive: $archive"
             unzip -q "$archive" -d source
 
             SETTINGS_FILE="$(find source -type f \( -name settings.gradle.kts -o -name settings.gradle \) -print -quit)"
 
             if [[ -z "$SETTINGS_FILE" ]]; then
-              echo "::error::Gradle settings file not found."
+              echo "::error::Gradle settings file not found"
               exit 1
             fi
 
@@ -56,7 +61,6 @@ jobs:
           fi
 
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          echo "Project: $PROJECT_DIR"
 
       - name: Build APK
         working-directory: ${{ steps.project.outputs.project_dir }}
