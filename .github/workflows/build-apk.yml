@@ -9,16 +9,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Extract project
-        run: |
-          mkdir -p source
-          unzip -q Zelda-2D-HD-Collection-v0.1-source.zip -d source
-          test -f source/Zelda-2D-HD-Collection/settings.gradle.kts
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -26,38 +19,33 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Configure JVM targets
+      - name: Find Android project
         run: |
-          cat > /tmp/align-jvm.gradle <<'EOF'
-          allprojects {
-              afterEvaluate { project ->
-                  def androidExt = project.extensions.findByName("android")
-                  if (androidExt != null) {
-                      androidExt.compileOptions.sourceCompatibility = JavaVersion.VERSION_17
-                      androidExt.compileOptions.targetCompatibility = JavaVersion.VERSION_17
-                  }
-
-                  tasks.configureEach { task ->
-                      if (task.class.name.contains("KotlinCompile")) {
-                          task.kotlinOptions.jvmTarget = "17"
-                      }
-                  }
-              }
-          }
-          EOF
+          mkdir -p source
+          if [ -f settings.gradle.kts ] || [ -f settings.gradle ]; then
+            echo "PROJECT_DIR=$PWD" >> $GITHUB_ENV
+          else
+            unzip -q Zelda-2D-HD-Collection-v0.5-clickable-game-pages.zip -d source
+            DIR=$(find source -name settings.gradle.kts -o -name settings.gradle | head -1)
+            test -n "$DIR"
+            echo "PROJECT_DIR=$(dirname "$DIR")" >> $GITHUB_ENV
+          fi
 
       - name: Build APK
-        working-directory: source/Zelda-2D-HD-Collection
-        run: gradle --no-daemon --init-script /tmp/align-jvm.gradle assembleDebug
+        run: |
+          cd "$PROJECT_DIR"
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug
+          else
+            gradle assembleDebug
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Zilda-2D-APK
-          path: source/Zelda-2D-HD-Collection/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
