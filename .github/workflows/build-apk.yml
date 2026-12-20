@@ -6,9 +6,13 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -19,33 +23,56 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Find Android project
+        id: project
+        shell: bash
         run: |
+          set -euo pipefail
           mkdir -p source
-          if [ -f settings.gradle.kts ] || [ -f settings.gradle ]; then
-            echo "PROJECT_DIR=$PWD" >> $GITHUB_ENV
+
+          if [[ -f settings.gradle.kts || -f settings.gradle ]]; then
+            PROJECT_DIR="$PWD"
           else
-            unzip -q Zelda-2D-HD-Collection-v0.5-clickable-game-pages.zip -d source
-            DIR=$(find source -name settings.gradle.kts -o -name settings.gradle | head -1)
-            test -n "$DIR"
-            echo "PROJECT_DIR=$(dirname "$DIR")" >> $GITHUB_ENV
+            shopt -s nullglob
+            archives=(Zelda-2D-HD-Collection-v*.zip)
+
+            if (( ${#archives[@]} == 0 )); then
+              echo "::error::No Android project or source ZIP found."
+              exit 1
+            fi
+
+            archive="$(printf '%s\n' "${archives[@]}" | sort -V | tail -n 1)"
+            echo "Using: $archive"
+            unzip -q "$archive" -d source
+
+            SETTINGS_FILE="$(find source -type f \( -name settings.gradle.kts -o -name settings.gradle \) -print -quit)"
+
+            if [[ -z "$SETTINGS_FILE" ]]; then
+              echo "::error::Gradle settings file not found."
+              exit 1
+            fi
+
+            PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
           fi
 
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "Project: $PROJECT_DIR"
+
       - name: Build APK
+        working-directory: ${{ steps.project.outputs.project_dir }}
         run: |
-          cd "$PROJECT_DIR"
-          if [ -f gradlew ]; then
-            chmod +x gradlew
-            ./gradlew assembleDebug
+          set -euo pipefail
+
+          if [[ -f ./gradlew ]]; then
+            chmod +x ./gradlew
+            ./gradlew --no-daemon assembleDebug
           else
-            gradle assembleDebug
+            gradle --no-daemon assembleDebug
           fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Zilda-2D-APK
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          path: ${{ steps.project.outputs.project_dir }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
